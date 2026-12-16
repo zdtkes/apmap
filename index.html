@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>彰化縣竹塘鄉土庫國小 — 校園網路地圖與埠位查詢儀表板</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 載入 Noto Sans TC 與 Inter 字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                            950: '#0b1120',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 隱藏橫向捲軸條但保留觸控滑動功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 骨幹虛線流動動畫 */
+        @keyframes dashFlow {
+            to {
+                stroke-dashoffset: -24;
+            }
+        }
+        .animate-flow {
+            stroke-dasharray: 8 4;
+            animation: dashFlow 1.2s linear infinite;
+        }
+
+        /* 教室卡片觸控回饋與高亮動畫 */
+        .room-card {
+            transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .room-card:active {
+            transform: scale(0.97);
+        }
+        .dimmed {
+            opacity: 0.2 !important;
+            filter: grayscale(85%);
+        }
+        .highlighted {
+            box-shadow: 0 0 0 3px #3b82f6, 0 8px 20px rgba(59, 130, 246, 0.35);
+            z-index: 20;
+        }
+
+        /* 手機版 Bottom Sheet 滑出動畫 */
+        .bottom-sheet-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .bottom-sheet-panel {
+            transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* A4 列印機櫃交接表最佳化 */
+        @media print {
+            body {
+                background: white !important;
+                color: black !important;
+                font-size: 11px !important;
+                padding-bottom: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #view-matrix {
+                display: block !important;
+            }
+            #mobilePortCards {
+                display: none !important;
+            }
+            #desktopPortTableWrapper {
+                display: block !important;
+            }
+            .shadow-sm, .shadow-md, .shadow-lg {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+            }
+            table {
+                page-break-inside: auto;
+            }
+            tr {
+                page-break-inside: avoid;
+                page-break-after: auto;
+            }
+        }
+    </style>
+</head>
+<body class="bg-[#f4f6f9] text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col pb-20 md:pb-6 transition-colors duration-200 overflow-x-hidden">
+
+    <!-- 頂部黏滯導覽列 (Sticky Header) -->
+    <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md no-print">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
+            <div class="flex items-center justify-between gap-2">
+                <!-- 標題區 -->
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shrink-0">
+                        <i data-lucide="network" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-sm sm:text-lg font-bold tracking-tight text-white truncate">
+                            彰化縣竹塘鄉土庫國小 — 校園網路地圖
+                        </h1>
+                        <p class="text-[11px] sm:text-xs text-slate-300 truncate">
+                            2026 完整盤點版｜網段拓撲 & Wi-Fi SSID 查詢儀表板
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 右側操作按鈕 -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button onclick="openDetail('overview')" class="p-2.5 sm:px-3 sm:py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition" title="全校架構總覽">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4 text-amber-400"></i>
+                        <span class="hidden sm:inline">架構總覽</span>
+                    </button>
+                    <button onclick="printHandoverTable()" class="p-2.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white shadow-sm flex items-center gap-1.5 transition" title="列印 / 匯出交接表">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">列印交接表</span>
+                    </button>
+                    <button onclick="toggleTheme()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-amber-400 border border-slate-700 transition" title="切換深色/淺色模式">
+                        <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 頂部雙層橫向滑動篩選膠囊列 (支援網段與 Wi-Fi SSID 快速篩選) -->
+        <div class="bg-slate-850/95 border-t border-slate-800 px-3 sm:px-6 lg:px-8 py-2 space-y-1.5">
+            <!-- 第一排：網段篩選 -->
+            <div class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar" id="subnetFilters">
+                <span class="text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1 pr-1">
+                    <i data-lucide="filter" class="w-3.5 h-3.5 text-blue-400"></i>網段：
+                </span>
+                <button onclick="filterMap('subnet', 'all')" data-filter-type="subnet" data-filter-val="all" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-600 text-white ring-2 ring-blue-400/60 transition">
+                    全部顯示
+                </button>
+                <button onclick="filterMap('subnet', '192.168.21')" data-filter-type="subnet" data-filter-val="192.168.21" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-sky-300 border border-sky-700/60 hover:bg-slate-700 transition">
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1"></span>192.168.21.x 全校無線 (E-tuku)
+                </button>
+                <button onclick="filterMap('subnet', '192.168.22')" data-filter-type="subnet" data-filter-val="192.168.22" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-emerald-300 border border-emerald-700/60 hover:bg-slate-700 transition">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1"></span>192.168.22.x 藝文教室 (TUKU)
+                </button>
+                <button onclick="filterMap('subnet', '192.168.100')" data-filter-type="subnet" data-filter-val="192.168.100" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-cyan-300 border border-cyan-700/60 hover:bg-slate-700 transition">
+                    <span class="inline-block w-2 h-2 rounded-full bg-cyan-400 mr-1"></span>192.168.100.x 電腦教室有線
+                </button>
+                <button onclick="filterMap('subnet', '172.20.1')" data-filter-type="subnet" data-filter-val="172.20.1" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-amber-300 border border-amber-700/60 hover:bg-slate-700 transition">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1"></span>172.20.1.x 行政有線 / EnglishVR
+                </button>
+                <button onclick="filterMap('subnet', '163.23.76')" data-filter-type="subnet" data-filter-val="163.23.76" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-purple-300 border border-purple-700/60 hover:bg-slate-700 transition">
+                    <span class="inline-block w-2 h-2 rounded-full bg-purple-400 mr-1"></span>163.23.76.x 對外骨幹 / 雷達
+                </button>
+            </div>
+
+            <!-- 第二排：Wi-Fi SSID 快速篩選 -->
+            <div class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar" id="ssidFilters">
+                <span class="text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1 pr-1">
+                    <i data-lucide="wifi" class="w-3.5 h-3.5 text-emerald-400"></i>SSID：
+                </span>
+                <button onclick="filterMap('ssid', 'all')" data-filter-type="ssid" data-filter-val="all" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-white hover:bg-slate-600 transition">
+                    全部 SSID
+                </button>
+                <button onclick="filterMap('ssid', 'E-tuku')" data-filter-type="ssid" data-filter-val="E-tuku" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-950/80 text-sky-300 border border-sky-600/80 hover:bg-sky-900 transition">
+                    📶 E-tuku (192.168.21.x 全校無線)
+                </button>
+                <button onclick="filterMap('ssid', 'TUKU')" data-filter-type="ssid" data-filter-val="TUKU" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-600/80 hover:bg-emerald-900 transition">
+                    📶 TUKU (192.168.22.x 藝文教室 X2850)
+                </button>
+                <button onclick="filterMap('ssid', 'EnglishVR')" data-filter-type="ssid" data-filter-val="EnglishVR" class="filter-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-fuchsia-950/80 text-fuchsia-300 border border-fuchsia-600/80 hover:bg-fuchsia-900 transition">
+                    📶 EnglishVR (172.20.1.x 輔導室 AX4200)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+
+        <!-- 1. 關鍵指標統計卡片 -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 no-print">
+            <div onclick="openDetail('overview')" class="cursor-pointer active:scale-[0.98] transition bg-white dark:bg-slate-900 rounded-xl p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">核心與接入交換器</p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5">3 <span class="text-[11px] font-normal text-slate-500">+ 1 無網管</span></p>
+                    <p class="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">SRX / ICX / DGS / GS1100</p>
+                </div>
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="server" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                </div>
+            </div>
+
+            <div onclick="filterMap('ssid', 'EnglishVR')" class="cursor-pointer active:scale-[0.98] transition bg-white dark:bg-slate-900 rounded-xl p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">全校無線 SSID 分區</p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5">3 <span class="text-[11px] font-normal text-slate-500">組名稱</span></p>
+                    <p class="text-[11px] text-fuchsia-600 dark:text-fuchsia-400 mt-0.5 truncate font-semibold">EnglishVR / TUKU / E-tuku</p>
+                </div>
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-600 dark:text-fuchsia-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="wifi" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                </div>
+            </div>
+
+            <div onclick="switchView('matrix'); setTableCategory('AP');" class="cursor-pointer active:scale-[0.98] transition bg-white dark:bg-slate-900 rounded-xl p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">全校無線基地台</p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5">14 <span class="text-[11px] font-normal text-slate-500">台盤點</span></p>
+                    <p class="text-[11px] text-sky-600 dark:text-sky-400 mt-0.5 truncate">含輔導室 AX4200 WiFi6</p>
+                </div>
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="radio" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                </div>
+            </div>
+
+            <div onclick="openDetail('1f_class6')" class="cursor-pointer active:scale-[0.98] transition bg-white dark:bg-slate-900 rounded-xl p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400">活躍無線終端數</p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5">78 <span class="text-[11px] font-normal text-slate-500">台在線</span></p>
+                    <p class="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5 truncate">⚠️ 六甲 AP6 25連線</p>
+                </div>
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="tablet" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 平板與桌機版頂部切換 Tabs (手機版改用底部固定導覽列單手操作) -->
+        <section class="hidden md:flex bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm items-center justify-between gap-3 no-print">
+            <div class="flex flex-wrap gap-2" role="tablist">
+                <button onclick="switchView('spatial')" id="tab-spatial" class="view-tab px-4 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 text-white shadow-sm flex items-center gap-2 transition">
+                    <i data-lucide="map" class="w-4 h-4"></i>
+                    <span>1. 校舍空間平面地圖 (含 SSID 分區)</span>
+                </button>
+                <button onclick="switchView('topology')" id="tab-topology" class="view-tab px-4 py-2.5 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 flex items-center gap-2 transition">
+                    <i data-lucide="git-merge" class="w-4 h-4"></i>
+                    <span>2. 三層邏輯架構拓撲圖</span>
+                </button>
+                <button onclick="switchView('matrix')" id="tab-matrix" class="view-tab px-4 py-2.5 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 flex items-center gap-2 transition">
+                    <i data-lucide="table" class="w-4 h-4"></i>
+                    <span>3. 全校埠位與 SSID 查線總表</span>
+                </button>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <i data-lucide="mouse-pointer-click" class="w-4 h-4 text-blue-500"></i>
+                <span>點擊任一教室檢視設備、孔位與 Wi-Fi 名稱</span>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 分頁一：校舍空間平面地圖 (平板桌機雙欄 / 手機垂直+抽屜)     -->
+        <!-- ========================================================= -->
+        <section id="view-spatial" class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            
+            <!-- 左側：校園平面配置與走線圖 (平板/桌機佔 7~8 欄) -->
+            <div class="md:col-span-7 lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <!-- 平面圖標頭與樓層快速切換器 -->
+                <div class="p-3 sm:px-4 sm:py-3 bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm sm:text-base text-slate-800 dark:text-slate-100">土庫國小校園實體空間地圖</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold">點擊教室查孔位與 SSID</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <span>西側</span>
+                            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 text-blue-500"></i>
+                            <span>東側</span>
+                        </div>
+                    </div>
+
+                    <!-- 樓層快速篩選器 -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">樓層顯示：</span>
+                        <button onclick="setFloorFilter('all')" data-floor="all" class="floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-white dark:bg-blue-600 transition">
+                            全校樓層 (2F+1F)
+                        </button>
+                        <button onclick="setFloorFilter('2f')" data-floor="2f" class="floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition">
+                            僅看 2F 二樓
+                        </button>
+                        <button onclick="setFloorFilter('1f')" data-floor="1f" class="floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition">
+                            僅看 1F 一樓
+                        </button>
+                        <button onclick="setFloorFilter('west')" data-floor="west" class="floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition">
+                            西側圖書館
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 手機橫向滑動操作提示條 -->
+                <div class="md:hidden px-3 py-1.5 bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/60 flex items-center justify-between text-[11px] text-blue-700 dark:text-blue-300">
+                    <span class="flex items-center gap-1 font-medium"><i data-lucide="hand" class="w-3.5 h-3.5"></i>左右滑動檢視東西向教室與 SSID 徽章</span>
+                    <span class="font-semibold">點擊卡片彈出詳情 ▾</span>
+                </div>
+
+                <!-- 互動式平面圖容器 (支援流暢觸控橫移) -->
+                <div class="p-3 sm:p-4 overflow-x-auto touch-pan-x">
+                    <div class="min-w-[920px] relative select-none space-y-3.5">
+                        
+                        <!-- 頂部外部連接列 (ISP 專線 & 雷達設備) -->
+                        <div class="grid grid-cols-12 gap-2" id="block-external">
+                            <div class="col-span-2"></div>
+                            <div onclick="openDetail('isp_radar')" data-subnets="163.23.76" data-ssids="" class="room-card cursor-pointer col-span-6 rounded-xl border-2 border-dashed border-purple-400 dark:border-purple-600 bg-purple-50/80 dark:bg-purple-950/30 p-3 flex items-center justify-between min-h-[64px]">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0">
+                                        <i data-lucide="radio-tower" class="w-4 h-4"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs font-bold text-purple-900 dark:text-purple-200">縣網 ISP 專線 & 校內雷達設備</div>
+                                        <div class="text-[11px] text-purple-700 dark:text-purple-300">ISP ➔ SRX300 P1 (163.23.76.253) ｜ 雷達 ➔ ICX7250 P1</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-200 dark:bg-purple-800 text-purple-900 dark:text-purple-100">機房對外</span>
+                            </div>
+                            <div class="col-span-4 flex items-center justify-end gap-3 text-[11px] text-slate-500 dark:text-slate-400 pr-1">
+                                <span class="flex items-center gap-1"><span class="w-3 h-1 bg-blue-600 inline-block rounded"></span>骨幹光纖</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-1 bg-emerald-500 inline-block rounded"></span>PoE 支線</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-1 bg-sky-500 inline-block rounded"></span>西側拉線</span>
+                            </div>
+                        </div>
+
+                        <!-- 主結構網格：左側為「操場西側建築」，右側為「北側主教學大樓 (2F + 1F)」 -->
+                        <div class="grid grid-cols-12 gap-3 items-stretch">
+                            
+                            <!-- ==================== 左欄：操場西側附屬建築 (佔 2 欄) ==================== -->
+                            <div id="block-west" class="col-span-2 flex flex-col justify-between bg-slate-100/90 dark:bg-slate-850/90 p-2 rounded-xl border border-slate-300 dark:border-slate-700">
+                                <div class="text-center pb-1.5 border-b border-slate-200 dark:border-slate-700">
+                                    <span class="px-2 py-0.5 rounded bg-slate-700 text-white text-[10px] font-bold">操場西側建築</span>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">由北向南排列</div>
+                                </div>
+
+                                <div class="space-y-1.5 my-2 flex-1 flex flex-col justify-between">
+                                    <div class="rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 p-1.5 text-center opacity-75">
+                                        <div class="text-[11px] font-bold text-rose-800 dark:text-rose-300">儲藏室</div>
+                                    </div>
+                                    <div class="rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-1.5 text-center opacity-80">
+                                        <div class="text-[11px] font-bold text-slate-700 dark:text-slate-300">體育器材室</div>
+                                    </div>
+                                    <!-- 圖書館 / 社區共讀站 (Aruba AP-505 / 192.168.21.x / SSID: E-tuku) -->
+                                    <div onclick="openDetail('west_library')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-xl bg-sky-50 dark:bg-sky-950/50 border-2 border-sky-500 p-2.5 shadow-sm relative min-h-[106px] flex flex-col justify-between">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1">
+                                                <span class="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px] font-bold">P21/23</span>
+                                                <i data-lucide="wifi" class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400"></i>
+                                            </div>
+                                            <div class="text-xs font-bold text-sky-950 dark:text-sky-100 leading-tight">圖書館 /<br>社區共讀站</div>
+                                            <div class="mt-1 text-[10.5px] font-bold text-sky-700 dark:text-sky-300">Aruba AP-505</div>
+                                            <div class="text-[9px] text-slate-500 dark:text-slate-400">192.168.21.x</div>
+                                        </div>
+                                        <div class="mt-1.5 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9.5px] font-bold text-center">
+                                            SSID: E-tuku
+                                        </div>
+                                    </div>
+
+                                    <div class="rounded-lg bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900 p-2 text-center opacity-80">
+                                        <div class="text-[11px] font-bold text-orange-800 dark:text-orange-300">學生活動中心</div>
+                                    </div>
+                                    <div class="rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 p-1.5 text-center opacity-75">
+                                        <div class="text-[10px] font-bold text-amber-800 dark:text-amber-300">教職員工車棚</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ==================== 右欄：主教學大樓 2F & 1F (佔 10 欄) ==================== -->
+                            <div id="block-main-building" class="col-span-10 flex flex-col justify-between">
+                                
+                                <!-- ---------- 二樓 (2F) ---------- -->
+                                <div id="block-2f">
+                                    <div class="mb-1.5 flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2.5 py-0.5 rounded-md bg-indigo-600 text-white text-xs font-bold shadow-sm">2F 二樓配置</span>
+                                            <span class="text-xs text-slate-500 dark:text-slate-400">輔導室 (EnglishVR) ＋ 電腦教室 (U6-IW) ＋ 2F 辦公室 (U6-Lite) ＋ 校長室 (H303) ＋ 藝文 (TUKU) ＋ 語言 (AP505)</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-10 gap-1.5 p-2 rounded-xl bg-slate-100 dark:bg-slate-850 border border-slate-300 dark:border-slate-700 relative z-10">
+                                        <!-- 1. 廁所 -->
+                                        <div class="rounded-lg bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900 p-2 flex flex-col justify-between min-h-[138px] opacity-75">
+                                            <span class="text-xs font-bold text-pink-800 dark:text-pink-300">廁所</span>
+                                            <span class="text-[10px] text-pink-600 dark:text-pink-400">無網路設備</span>
+                                        </div>
+
+                                        <!-- 2. 檔案室 -->
+                                        <div onclick="openDetail('2f_admin')" data-subnets="172.20.1" data-ssids="" class="room-card cursor-pointer rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-2 flex flex-col justify-between min-h-[138px]">
+                                            <div>
+                                                <span class="text-xs font-bold text-slate-800 dark:text-slate-100 block">檔案室</span>
+                                                <span class="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200">172.20.1.x</span>
+                                            </div>
+                                            <div class="text-[10px] text-slate-500 dark:text-slate-400">ICX P13 舊線</div>
+                                        </div>
+
+                                        <!-- 3. 輔導室 (AX4200 DUAL BAND WIFI6 / SSID: EnglishVR) -->
+                                        <div onclick="openDetail('2f_counseling')" data-subnets="172.20.1" data-ssids="EnglishVR" class="room-card cursor-pointer rounded-lg bg-fuchsia-50 dark:bg-fuchsia-950/40 border-2 border-fuchsia-500 p-2 flex flex-col justify-between min-h-[138px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-fuchsia-950 dark:text-fuchsia-100">輔導室</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-fuchsia-600 text-white">WiFi6</span>
+                                                </div>
+                                                <div class="text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-300 mt-1 leading-tight">AX4200 Dual Band</div>
+                                                <div class="text-[9px] text-slate-600 dark:text-slate-400 mt-0.5">接 172.20.1.x 資訊座</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-extrabold rounded bg-fuchsia-600 text-white px-1 py-0.5 text-center shadow-xs">
+                                                SSID: EnglishVR
+                                            </div>
+                                        </div>
+
+                                        <!-- 4. 電腦教室 (主機房核心 + GS1100-24 + UniFi U6-IW / 192.168.21.x / SSID: E-tuku) -->
+                                        <div onclick="openDetail('2f_server_room')" data-subnets="163.23.76 172.20.1 192.168.21 192.168.22 192.168.100" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-blue-600 text-white border-2 border-blue-400 p-2 flex flex-col justify-between min-h-[138px] shadow-md">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold">電腦教室</span>
+                                                    <span class="px-1 bg-amber-400 text-slate-900 rounded text-[9px] font-extrabold">主機房</span>
+                                                </div>
+                                                <p class="text-[9.5px] text-blue-100 mt-1 leading-tight font-medium">
+                                                    • SRX300 / ICX<br>
+                                                    • GS1100 (.100.x)<br>
+                                                    • <span class="text-amber-200 font-bold">U6-IW (.21.x)</span>
+                                                </p>
+                                            </div>
+                                            <div class="text-[9.5px] bg-sky-500 text-white rounded px-1 py-0.5 text-center font-bold">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 5. 專科教室 -->
+                                        <div onclick="openDetail('2f_multifunction')" data-subnets="172.20.1 192.168.21" data-ssids="" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-2 flex flex-col justify-between min-h-[138px]">
+                                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">專科教室</span>
+                                            <span class="text-[10px] text-slate-400">周邊訊號涵蓋</span>
+                                        </div>
+
+                                        <!-- 6. 2F 行政辦公室 (ICX P13 有線 + UniFi U6-Lite .21.x / SSID: E-tuku) -->
+                                        <div onclick="openDetail('2f_admin')" data-subnets="172.20.1 192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500 p-2 flex flex-col justify-between min-h-[138px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-amber-950 dark:text-amber-100">2F 行政辦</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-amber-600 text-white">P13</span>
+                                                </div>
+                                                <div class="text-[10px] font-bold text-amber-800 dark:text-amber-300 mt-1">UniFi U6-Lite</div>
+                                                <div class="text-[9px] text-slate-600 dark:text-slate-400 mt-0.5">有線.20.1 / 無線.21</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold rounded bg-sky-600 text-white px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 7. 多功能教室 (明確標註無獨立 AP) -->
+                                        <div onclick="openDetail('2f_multifunction')" data-subnets="172.20.1 192.168.21" data-ssids="" class="room-card cursor-pointer rounded-lg bg-slate-200/70 dark:bg-slate-800/80 border border-dashed border-slate-400 dark:border-slate-600 p-2 flex flex-col justify-between min-h-[138px]">
+                                            <div>
+                                                <span class="text-xs font-bold text-slate-700 dark:text-slate-200 block">多功能教室</span>
+                                                <span class="inline-block mt-1 px-1.5 py-0.5 text-[9px] font-semibold rounded bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300">無獨立 AP</span>
+                                            </div>
+                                            <div class="text-[9px] text-slate-500 dark:text-slate-400 leading-tight">仰賴 2F辦/1F辦/<br>校長室溢波覆蓋</div>
+                                        </div>
+
+                                        <!-- 8. 校長室 (Aruba AP-H303 / 192.168.21.x / SSID: E-tuku) -->
+                                        <div onclick="openDetail('2f_principal')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border-2 border-indigo-500 p-2 flex flex-col justify-between min-h-[138px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-indigo-950 dark:text-indigo-100">校長室</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-indigo-600 text-white">H303</span>
+                                                </div>
+                                                <div class="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 mt-1">Aruba H303</div>
+                                                <div class="text-[9px] text-slate-600 dark:text-slate-400 mt-0.5">192.168.21.x 無線</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold rounded bg-sky-600 text-white px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 9. 藝文教室 (DAP-X2850-01 / 專屬 192.168.22.x / SSID: TUKU) -->
+                                        <div onclick="openDetail('2f_art_room')" data-subnets="192.168.22" data-ssids="TUKU" class="room-card cursor-pointer rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500 p-2 flex flex-col justify-between min-h-[138px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-emerald-950 dark:text-emerald-200">藝文教室</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-emerald-600 text-white">P2</span>
+                                                </div>
+                                                <div class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-1">DAP-X2850-01</div>
+                                                <div class="text-[9px] font-semibold text-emerald-800 dark:text-emerald-400 mt-0.5">專屬 192.168.22.x</div>
+                                            </div>
+                                            <div class="text-[9.5px] bg-emerald-600 text-white font-extrabold rounded px-1 py-0.5 text-center shadow-xs">
+                                                SSID: TUKU
+                                            </div>
+                                        </div>
+
+                                        <!-- 10. 語言教室 (Aruba AP-505 / 192.168.21.x / SSID: E-tuku) -->
+                                        <div onclick="openDetail('2f_lang_room')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-sky-50 dark:bg-sky-950/40 border-2 border-sky-500 p-2 flex flex-col justify-between min-h-[138px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-sky-950 dark:text-sky-200">語言教室</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-sky-600 text-white">P21/23</span>
+                                                </div>
+                                                <div class="text-[10px] font-bold text-sky-700 dark:text-sky-300 mt-1">Aruba AP-505</div>
+                                                <div class="text-[9px] text-slate-600 dark:text-slate-400 mt-0.5">192.168.21.x 無線</div>
+                                            </div>
+                                            <div class="text-[9.5px] bg-sky-600 text-white font-bold rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ---------- 跨樓層管線走廊帶 (SVG 視覺化) ---------- -->
+                                <div id="block-conduit" class="h-16 relative my-1 flex items-center justify-center">
+                                    <svg class="w-full h-full overflow-visible" viewBox="0 0 1000 64" preserveAspectRatio="none">
+                                        <!-- 1. 2F 電腦教室(x=350) 往下拉主幹光纖到 1F 辦公室(x=680) -->
+                                        <path d="M 350 0 L 350 32 L 680 32 L 680 64" fill="none" stroke="#2563eb" stroke-width="4" class="animate-flow" />
+                                        <rect x="405" y="20" width="215" height="22" rx="6" fill="#1e3a8a" />
+                                        <text x="512" y="34" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="bold">主幹光纖: ICX P2/1 ➔ DGS P27</text>
+
+                                        <!-- 2. 1F 辦公室(x=705) 往上穿樓板到 2F 校長室(x=750)、藝文(x=850) 與 語言(x=950) -->
+                                        <path d="M 705 64 L 705 16 L 950 16 L 950 0" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="5 3" />
+                                        <path d="M 750 16 L 750 0" fill="none" stroke="#6366f1" stroke-width="2.5" />
+                                        <path d="M 850 16 L 850 0" fill="none" stroke="#10b981" stroke-width="2.5" />
+                                        <rect x="735" y="4" width="185" height="18" rx="4" fill="#065f46" />
+                                        <text x="827" y="16" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="bold">上行: 校長室H303 / 藝文 / 語言AP</text>
+
+                                        <!-- 3. 1F 辦公室(x=660) 往西側圖書館/共讀站拉線(x=0) -->
+                                        <path d="M 660 64 L 660 48 L 0 48" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="5 3" />
+                                        <rect x="55" y="38" width="215" height="18" rx="4" fill="#0369a1" />
+                                        <text x="162" y="50" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="bold">◀ 往西側圖書館 / 共讀站 AP505</text>
+                                    </svg>
+                                </div>
+
+                                <!-- ---------- 一樓 (1F) ---------- -->
+                                <div id="block-1f">
+                                    <div class="mb-1.5 flex items-center gap-2">
+                                        <span class="px-2.5 py-0.5 rounded-md bg-teal-600 text-white text-xs font-bold shadow-sm">1F 一樓配置</span>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">1F 辦公室（DGS-1510 匯聚核心 + U6-Lite）向左右水平供網給一甲～六甲（統一廣播 SSID: E-tuku）</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-11 gap-1.5 p-2 rounded-xl bg-slate-100 dark:bg-slate-850 border border-slate-300 dark:border-slate-700 relative z-10">
+                                        <!-- 1. 廁所 -->
+                                        <div class="rounded-lg bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900 p-2 flex flex-col justify-between min-h-[132px] opacity-75">
+                                            <span class="text-xs font-bold text-pink-800 dark:text-pink-300">廁所</span>
+                                            <span class="text-[10px] text-pink-600 dark:text-pink-400">無網路設備</span>
+                                        </div>
+
+                                        <!-- 2. 彩虹屋 -->
+                                        <div class="rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-2 flex flex-col justify-between min-h-[132px] opacity-85">
+                                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">彩虹屋</span>
+                                            <span class="text-[10px] text-slate-400">鄰近一甲訊號</span>
+                                        </div>
+
+                                        <!-- 3. 健康中心 -->
+                                        <div class="rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-2 flex flex-col justify-between min-h-[132px] opacity-85">
+                                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">健康中心</span>
+                                            <span class="text-[10px] text-slate-400">鄰近一甲訊號</span>
+                                        </div>
+
+                                        <!-- 4. 一甲 -->
+                                        <div onclick="openDetail('1f_class1')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-blue-800 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-slate-900 dark:text-white">一甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">P4</span>
+                                                </div>
+                                                <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">TKES-AP1 (.21.221)</div>
+                                                <div class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">192.168.21.x (6連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 5. 二甲 -->
+                                        <div onclick="openDetail('1f_class2')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-blue-800 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-slate-900 dark:text-white">二甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">P7</span>
+                                                </div>
+                                                <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">TKES-AP2 (.21.222)</div>
+                                                <div class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">192.168.21.x (6連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 6. 三甲 -->
+                                        <div onclick="openDetail('1f_class3')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-blue-800 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-slate-900 dark:text-white">三甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">P8</span>
+                                                </div>
+                                                <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">TKES-AP3 (.21.223)</div>
+                                                <div class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">192.168.21.x (7連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 7. 川堂 -->
+                                        <div class="rounded-lg bg-slate-200/80 dark:bg-slate-800/60 border border-dashed border-slate-400 dark:border-slate-600 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <span class="text-xs font-bold text-slate-700 dark:text-slate-300 text-center">川堂</span>
+                                            <span class="text-[9px] text-slate-500 dark:text-slate-400 text-center">主幹光纖<br>上方通過</span>
+                                        </div>
+
+                                        <!-- 8. 1F 辦公室 (DGS-1510 匯聚核心 + UniFi U6-Lite .21.12 / SSID: E-tuku) -->
+                                        <div onclick="openDetail('1f_office')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-teal-600 text-white border-2 border-teal-400 p-2 flex flex-col justify-between min-h-[132px] shadow-md">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold">1F 辦公室</span>
+                                                    <span class="px-1 bg-amber-300 text-slate-900 rounded text-[9px] font-extrabold">匯聚</span>
+                                                </div>
+                                                <p class="text-[9.5px] text-teal-100 mt-1 leading-tight font-medium">
+                                                    DGS-1510 (.248)<br>
+                                                    + <span class="text-amber-200 font-bold">U6-Lite (.21.12)</span><br>
+                                                    + 桌機 G6T (P19)
+                                                </p>
+                                            </div>
+                                            <div class="text-[9.5px] bg-sky-500 text-white rounded px-1 py-0.5 text-center font-bold">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 9. 四甲 -->
+                                        <div onclick="openDetail('1f_class4')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-blue-800 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-slate-900 dark:text-white">四甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">P3</span>
+                                                </div>
+                                                <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">TKES-AP4 (.21.224)</div>
+                                                <div class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">192.168.21.x (12連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 10. 五甲 -->
+                                        <div onclick="openDetail('1f_class5')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-white dark:bg-slate-800 border-2 border-blue-300 dark:border-blue-800 p-2 flex flex-col justify-between min-h-[132px]">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-slate-900 dark:text-white">五甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">P5</span>
+                                                </div>
+                                                <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">TKES-AP5 (.21.225)</div>
+                                                <div class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">192.168.21.x (14連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+
+                                        <!-- 11. 六甲 (高負載警示) -->
+                                        <div onclick="openDetail('1f_class6')" data-subnets="192.168.21" data-ssids="E-tuku" class="room-card cursor-pointer rounded-lg bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-500 p-2 flex flex-col justify-between min-h-[132px] shadow-sm">
+                                            <div>
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold text-rose-950 dark:text-rose-200">六甲</span>
+                                                    <span class="text-[9px] font-bold px-1 rounded bg-rose-600 text-white">P6</span>
+                                                </div>
+                                                <div class="text-[10px] text-rose-700 dark:text-rose-300 font-semibold mt-0.5">TKES-AP6 (.21.226)</div>
+                                                <div class="text-[9px] text-rose-600 dark:text-rose-400 font-bold mt-0.5">⚠️ .21.x (25連線)</div>
+                                            </div>
+                                            <div class="text-[9.5px] font-bold text-white bg-sky-600 rounded px-1 py-0.5 text-center">
+                                                SSID: E-tuku
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 底部圖例說明 (含網段與 SSID 對應圖例) -->
+                        <div class="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="font-semibold text-slate-700 dark:text-slate-300">無線網段與 SSID 分工：</span>
+                                <span class="flex items-center gap-1"><span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px]">TUKU</span>2F 藝文教室 X2850（專屬 192.168.22.x）</span>
+                                <span class="flex items-center gap-1"><span class="px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[10px]">E-tuku</span>全校其餘 AP（統一 192.168.21.x）</span>
+                                <span class="flex items-center gap-1"><span class="px-1.5 py-0.5 rounded bg-fuchsia-600 text-white font-bold text-[10px]">EnglishVR</span>2F 輔導室 AX4200（172.20.1.x）</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：平板與桌機版固定側邊詳情面板 -->
+            <div class="hidden md:block md:col-span-5 lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sticky top-36" id="desktopDetailPanel">
+                <div id="desktopDetailContent"></div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 分頁二：三層邏輯架構拓撲圖 (Core / Distribution / Access)   -->
+        <!-- ========================================================= -->
+        <section id="view-topology" class="hidden space-y-5">
+            <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+                <div class="mb-5 border-b border-slate-200 dark:border-slate-800 pb-3">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">全校三層式網路邏輯拓撲 (Core / Distribution / Access)</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">呈現從教育網路專線進入後，經邊界防火牆、核心三層交換器至各接入層設備與全校 14 台無線基地台 (SSID: EnglishVR / TUKU / E-tuku) 的架構</p>
+                </div>
+
+                <div class="flex flex-col items-center space-y-4 sm:space-y-5 max-w-5xl mx-auto">
+                    
+                    <!-- Level 1 邊界層：Juniper SRX300 -->
+                    <div onclick="openDetail('2f_server_room')" data-subnets="163.23.76 192.168.21 192.168.22" data-ssids="" class="room-card cursor-pointer w-full max-w-2xl rounded-2xl border-2 border-purple-500 bg-purple-50/50 dark:bg-purple-950/20 p-4 shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow shrink-0">
+                                <i data-lucide="shield-check" class="w-6 h-6"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-purple-600 text-white">Level 1 邊界層 (ROOT)</span>
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">TKES-SRX300 (Juniper SRX300)</h3>
+                                </div>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">管理 IP：<code class="font-mono font-bold text-purple-700 dark:text-purple-300">163.23.76.253</code> ｜ 位置：<b>2F 電腦教室（主機房）</b></p>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-purple-200 dark:border-purple-800/60 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                            <div class="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-purple-100 dark:border-slate-700">
+                                <span class="font-bold text-emerald-600">Port 1 (WAN)：</span>縣網教育網路中心 ISP 專線入口
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-purple-100 dark:border-slate-700">
+                                <span class="font-bold text-blue-600">Port 2~4：</span>P2/P3 vlan-trust (unTag)、P4 vlan21
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-purple-100 dark:border-slate-700">
+                                <span class="font-bold text-purple-600">Port 7 (Trunk)：</span>透傳 vlan20, 21, 22, trust, default
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 連接線 1 -> 2 -->
+                    <div class="flex flex-col items-center">
+                        <div class="px-3 py-1 rounded-full bg-slate-800 text-white text-[11px] font-mono shadow-sm text-center">
+                            SRX300 [Port 7] ══ Trunk ══▶ ICX7250 [Port 2/8]
+                        </div>
+                        <div class="w-1 h-4 sm:h-5 bg-blue-500"></div>
+                    </div>
+
+                    <!-- Level 2 核心層：Ruckus ICX7250 -->
+                    <div onclick="openDetail('2f_server_room')" data-subnets="163.23.76 172.20.1 192.168.21 192.168.22 192.168.100" data-ssids="EnglishVR E-tuku" class="room-card cursor-pointer w-full max-w-4xl rounded-2xl border-2 border-blue-600 bg-blue-50/50 dark:bg-blue-950/20 p-4 shadow-md">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
+                                <i data-lucide="server" class="w-6 h-6"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-blue-600 text-white">Level 2 核心 L3 層 (CORE)</span>
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">TKES-ICX (Ruckus ICX7250 核心三層交換器)</h3>
+                                </div>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">管理 IP：<code class="font-mono font-bold text-blue-700 dark:text-blue-300">192.168.21.254</code> ｜ 位置：<b>2F 電腦教室（主機房）</b> (承載全校 10 個 L3 Gateway)</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-blue-200 dark:border-blue-800/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                            <div class="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-blue-100 dark:border-slate-700">
+                                <div class="font-bold text-rose-600 mb-0.5">分支 1：Port 1</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400">連接校內雷達設備（獨立感測網段）</p>
+                            </div>
+                            <div class="bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-lg border border-amber-300 dark:border-amber-800">
+                                <div class="font-bold text-amber-700 dark:text-amber-300 mb-0.5">分支 2：Port 13 (172.20.1.x)</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • 2F 辦公室 <b>U6-Lite</b> (<span class="text-sky-600 font-bold">E-tuku</span>)<br>
+                                    • 輔導室 <b>AX4200 WiFi6</b> (<span class="text-fuchsia-600 font-bold">EnglishVR</span>)
+                                </p>
+                            </div>
+                            <div class="bg-cyan-50 dark:bg-cyan-950/40 p-2.5 rounded-lg border border-cyan-300 dark:border-cyan-800">
+                                <div class="font-bold text-cyan-700 dark:text-cyan-300 mb-0.5">分支 3：Port 22 (192.168.100.x)</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>ZyXEL GS1100-24</b> (學生桌機有線)<br>
+                                    • 電腦教室 <b>UniFi U6-IW</b> (<span class="text-sky-600 font-bold">E-tuku</span>)
+                                </p>
+                            </div>
+                            <div class="bg-blue-100/70 dark:bg-blue-900/40 p-2.5 rounded-lg border border-blue-300 dark:border-blue-700">
+                                <div class="font-bold text-blue-800 dark:text-blue-200 mb-0.5">分支 4：Port 2/1 (主幹光纖)</div>
+                                <p class="text-xs text-slate-700 dark:text-slate-300">跨樓層下連 1F 辦公室 <b>D-Link DGS-1510 Port 27</b></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 連接線 2 -> 3 -->
+                    <div class="flex flex-col items-center">
+                        <div class="px-3 py-1 rounded-full bg-blue-700 text-white text-[11px] font-mono shadow-sm text-center">
+                            ICX7250 [Port 2/1] ══ 跨樓層光纖 Trunk ══▶ DGS-1510 [Port 27]
+                        </div>
+                        <div class="w-1 h-4 sm:h-5 bg-teal-500"></div>
+                    </div>
+
+                    <!-- Level 3 接入層：D-Link DGS-1510 -->
+                    <div onclick="openDetail('1f_office')" data-subnets="192.168.21 192.168.22" data-ssids="TUKU E-tuku" class="room-card cursor-pointer w-full max-w-5xl rounded-2xl border-2 border-teal-600 bg-teal-50/50 dark:bg-teal-950/20 p-4 shadow-md">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow shrink-0">
+                                <i data-lucide="network" class="w-6 h-6"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-teal-600 text-white">Level 3 接入 PoE 層 (ACCESS)</span>
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">TKES-L2-1 (D-Link DGS-1510 28埠交換器)</h3>
+                                </div>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">管理 IP：<code class="font-mono font-bold text-teal-700 dark:text-teal-300">192.168.21.248</code> (備援 10.90.90.90) ｜ 位置：<b>1F 辦公室</b></p>
+                            </div>
+                        </div>
+
+                        <!-- 下掛五大分支 -->
+                        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                            <div class="bg-white dark:bg-slate-800 p-3 rounded-xl border border-teal-200 dark:border-slate-700">
+                                <div class="font-bold text-teal-700 dark:text-teal-300 mb-1">1F 辦公室本區</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>Port 1</b>：1F <b>U6-Lite</b> (.21.12 / <span class="text-sky-600 font-bold">E-tuku</span>)<br>
+                                    • <b>Port 19</b>：微星桌機 G6T (.21.116)
+                                </p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-3 rounded-xl border border-blue-200 dark:border-slate-700">
+                                <div class="font-bold text-blue-700 dark:text-blue-300 mb-1">1F 一～六甲班級</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>Port 3~8</b>：四甲(P3)、一甲(P4)、五甲(P5)、六甲(P6)、二甲(P7)、三甲(P8)（統一 <b>192.168.21.x</b> / <span class="text-sky-600 font-bold">E-tuku</span>）
+                                </p>
+                            </div>
+                            <div class="bg-indigo-50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-300 dark:border-indigo-800">
+                                <div class="font-bold text-indigo-700 dark:text-indigo-300 mb-1">2F 校長室 AP</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>Port 22 / 24</b>：校長室 <b>Aruba AP-H303</b>（<b>192.168.21.x</b> / <span class="text-sky-600 font-bold">E-tuku</span>）
+                                </p>
+                            </div>
+                            <div class="bg-emerald-50 dark:bg-emerald-950/30 p-3 rounded-xl border border-emerald-300 dark:border-emerald-800">
+                                <div class="font-bold text-emerald-700 dark:text-emerald-300 mb-1">2F 藝文教室 (專屬.22)</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>Port 2</b>：<b>DAP-X2850-01</b>（專屬 <b>192.168.22.x</b> / <span class="text-emerald-600 font-bold">SSID: TUKU</span>）
+                                </p>
+                            </div>
+                            <div class="bg-sky-50 dark:bg-sky-950/30 p-3 rounded-xl border border-sky-300 dark:border-sky-800">
+                                <div class="font-bold text-sky-700 dark:text-sky-300 mb-1">語言 & 西側圖書館</div>
+                                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                                    • <b>Port 21 & 23</b>：<b>Aruba AP-505</b>（<b>192.168.21.x</b> / <span class="text-sky-600 font-bold">E-tuku</span>）
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 分頁三：全校設備與埠位交接總表 (手機卡片化 / 桌機完整表格)   -->
+        <!-- ========================================================= -->
+        <section id="view-matrix" class="hidden space-y-5">
+            
+            <!-- 網管維運關鍵提醒卡片 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 no-print">
+                <div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl p-3.5 sm:p-4">
+                    <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-bold text-xs sm:text-sm mb-1.5">
+                        <i data-lucide="save" class="w-4 h-4 shrink-0"></i>
+                        <span>1. 變更設定務必實體存檔</span>
+                    </div>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        網管拓撲圖修改屬「暫時性變更」，斷電重啟不保留！請登入實體機執行存檔（Ruckus：<code class="font-mono bg-white dark:bg-slate-800 px-1 rounded">write memory</code>；D-Link：<code class="font-mono bg-white dark:bg-slate-800 px-1 rounded">save</code>）。
+                    </p>
+                </div>
+
+                <div class="bg-fuchsia-50 dark:bg-fuchsia-950/30 border border-fuchsia-200 dark:border-fuchsia-800 rounded-xl p-3.5 sm:p-4">
+                    <div class="flex items-center gap-2 text-fuchsia-700 dark:text-fuchsia-300 font-bold text-xs sm:text-sm mb-1.5">
+                        <i data-lucide="wifi" class="w-4 h-4 shrink-0"></i>
+                        <span>2. 無線網段與 SSID 嚴格分工</span>
+                    </div>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <b>192.168.22.x</b> 專屬於藝文教室 DAP-X2850 (<b>TUKU</b>)；<b>192.168.21.x</b> 為全校其餘 AP (<b>E-tuku</b>)；輔導室 AX4200 接 172.20.1.x (<b>EnglishVR</b>)。
+                    </p>
+                </div>
+
+                <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5 sm:p-4">
+                    <div class="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-bold text-xs sm:text-sm mb-1.5">
+                        <i data-lucide="gauge" class="w-4 h-4 shrink-0"></i>
+                        <span>3. 六甲 AP6 高負載調度</span>
+                    </div>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <b>1F 六甲 (Port 6)</b> 單機承載 25 連線。若課堂卡頓，可評估與 2F 語言教室或圖書館目前 0 人連線的 <b>Aruba AP-505</b> 對調。
+                    </p>
+                </div>
+
+                <div class="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-3.5 sm:p-4">
+                    <div class="flex items-center gap-2 text-blue-700 dark:text-blue-300 font-bold text-xs sm:text-sm mb-1.5">
+                        <i data-lucide="battery-charging" class="w-4 h-4 shrink-0"></i>
+                        <span>4. 1F 辦公室 UPS 與迴圈防護</span>
+                    </div>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        1F 辦公室 DGS-1510 建議配置獨立 UPS；電腦教室無網管 GS1100-24 上行埠 (ICX P22) 建議開啟迴圈偵測。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 埠位對照表查詢區 -->
+            <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">全校交換器埠位與 Wi-Fi SSID 查線總表</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">可搜尋孔位、教室名稱、IP 或 SSID（如：EnglishVR、TUKU、E-tuku、六甲）</p>
+                        </div>
+                        <div class="relative w-full sm:w-80 no-print">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="portSearchInput" onkeyup="applyTableFilters()" placeholder="搜尋教室、Port、IP 或 SSID..." class="w-full pl-9 pr-8 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <button onclick="clearSearch()" id="clearSearchBtn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                                <i data-lucide="x-circle" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 設備分類橫向滑動篩選按鈕 -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar no-print" id="categoryFilters">
+                        <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0 mr-1">設備篩選：</span>
+                        <button onclick="setTableCategory('all')" data-cat="all" class="cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition">全部設備</button>
+                        <button onclick="setTableCategory('SRX300')" data-cat="SRX300" class="cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">SRX300 防火牆</button>
+                        <button onclick="setTableCategory('ICX7250')" data-cat="ICX7250" class="cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">ICX7250 & 電腦教室</button>
+                        <button onclick="setTableCategory('DGS-1510')" data-cat="DGS-1510" class="cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">DGS-1510 1F交換器</button>
+                        <button onclick="setTableCategory('AP')" data-cat="AP" class="cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition">全校無線 AP & SSID</button>
+                    </div>
+                </div>
+
+                <!-- 手機版高可讀性雙行卡片清單 (Mobile Responsive Card View) -->
+                <div id="mobilePortCards" class="md:hidden divide-y divide-slate-200 dark:divide-slate-800 no-print"></div>
+
+                <!-- 平板與桌機版完整表格 (Desktop/Tablet Table View) -->
+                <div id="desktopPortTableWrapper" class="hidden md:block overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                                <th class="py-3 px-4 font-bold">所屬設備</th>
+                                <th class="py-3 px-3 font-bold">埠位 (Port)</th>
+                                <th class="py-3 px-3 font-bold">狀態</th>
+                                <th class="py-3 px-4 font-bold">VLAN / 網段配置</th>
+                                <th class="py-3 px-4 font-bold">連接設備與終端 IP</th>
+                                <th class="py-3 px-4 font-bold">實體位置 / Wi-Fi SSID</th>
+                                <th class="py-3 px-3 font-bold text-center">連線數</th>
+                            </tr>
+                        </thead>
+                        <tbody id="portTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- 手機版底部固定單手導覽列 (Mobile Sticky Bottom Nav)         -->
+    <!-- ========================================================= -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] no-print">
+        <div class="grid grid-cols-3 h-16">
+            <button onclick="switchView('spatial')" id="m-tab-spatial" class="m-view-tab flex flex-col items-center justify-center gap-1 text-blue-600 dark:text-blue-400 font-bold transition">
+                <i data-lucide="map" class="w-5 h-5"></i>
+                <span class="text-[11px]">空間平面圖</span>
+            </button>
+            <button onclick="switchView('topology')" id="m-tab-topology" class="m-view-tab flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 font-medium transition">
+                <i data-lucide="git-merge" class="w-5 h-5"></i>
+                <span class="text-[11px]">三層拓撲</span>
+            </button>
+            <button onclick="switchView('matrix')" id="m-tab-matrix" class="m-view-tab flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 font-medium transition">
+                <i data-lucide="table" class="w-5 h-5"></i>
+                <span class="text-[11px]">埠位查線表</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- 手機版底部滑出詳情抽屜 (Mobile Bottom Sheet Modal)         -->
+    <!-- ========================================================= -->
+    <div id="mobileBottomSheet" class="md:hidden fixed inset-0 z-50 hidden no-print" aria-modal="true" role="dialog">
+        <div id="bottomSheetBackdrop" onclick="closeBottomSheet()" class="bottom-sheet-backdrop fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] opacity-0"></div>
+        <div id="bottomSheetPanel" class="bottom-sheet-panel fixed inset-x-0 bottom-0 max-h-[85vh] bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-700 flex flex-col translate-y-full">
+            <div onclick="closeBottomSheet()" class="pt-3 pb-2 px-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 cursor-pointer shrink-0">
+                <div class="w-10"></div>
+                <div class="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+                <button onclick="closeBottomSheet()" class="w-10 h-8 flex items-center justify-end text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="mobileSheetContent" class="p-5 overflow-y-auto space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- 頁尾 -->
+    <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-4 mt-6 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div>彰化縣竹塘鄉土庫國民小學 — 資訊組網管拓撲與空間配置檔案</div>
+            <div>資料基準：2026 縣網系統實測數據與全校實體設備 / SSID 盤點</div>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. 空間地點詳細資料庫 (依據最新網段規則校正)
+        // ==========================================
+        const locationData = {
+            'overview': {
+                title: '土庫國小全校網路架構與網段總覽',
+                floor: '全校總覽（點擊任一教室檢視細節）',
+                badge: '2026 網段校正版',
+                badgeColor: 'bg-slate-800 text-white',
+                ssidBadge: '192.168.21.x / .22.x / .100.x',
+                ssidColor: 'bg-blue-600 text-white',
+                devices: [
+                    { name: '網段 192.168.22.0/23（專屬 2F 藝文教室）', ip: 'Gateway 192.168.22.254', role: '專屬於 2F 藝文教室 D-Link DAP-X2850-01（接 DGS-1510 Port 2，無額外交換器），廣播專屬 SSID: TUKU。' },
+                    { name: '網段 192.168.21.0/24（全校無線主力網段）', ip: 'Gateway 192.168.21.254', role: '全校其餘無線基地台與無線終端統一歸屬此網段（一～六甲 AP1~6、1F/2F 辦公室 U6-Lite、電腦教室 U6-IW、校長室 H303、語言教室與西側圖書館 AP-505），統一廣播 SSID: E-tuku。' },
+                    { name: '其他專用有線網段（行政 / 電腦教室 / 專線）', ip: '172.20.1.x / 192.168.100.x', role: '• 172.20.1.x (ICX P13)：2F 行政有線網段及輔導室 AX4200 WiFi 6 (SSID: EnglishVR)\n• 192.168.100.x (ICX P22)：ZyXEL GS1100-24 電腦教室學生有線桌機\n• 163.23.76.x (SRX300 P1)：縣網 ISP 專線出口' }
+                ],
+                uplink: 'ISP專線 ➔ SRX300(P1) ➔ ICX7250(P2/8) ➔ [光纖 P2/1] ➔ DGS-1510(P27)',
+                vlans: ['192.168.21.0/24 (全校 E-tuku)', '192.168.22.0/23 (藝文 TUKU)', '192.168.100.0/24 (電腦教室)', '172.20.1.0/24 (行政/EnglishVR)', '163.23.76.0/26 (對外專線)'],
+                clients: [
+                    '2F 藝文教室：D-Link DAP-X2850-01（192.168.22.x 專屬網段，SSID: TUKU）',
+                    '全校其餘 12 台基地台：統一歸屬 192.168.21.x 網段（SSID: E-tuku）',
+                    '2F 輔導室：AX4200 Dual Band WiFi 6（接 172.20.1.x 資訊座，SSID: EnglishVR）',
+                    '2F 電腦教室：ZyXEL GS1100-24 學生有線桌機（192.168.100.x 專網）'
+                ],
+                tips: '【三大維運守則】① 網頁拓撲圖修改屬暫時性變更，務必登入實體機執行 write memory (Ruckus) 或 save (D-Link) 存檔；② 1F 辦公室 DGS-1510 建議配置獨立 UPS；③ 電腦教室無網管 GS1100-24 上行埠 (ICX P22) 建議開啟迴圈偵測。'
+            },
+            '2f_counseling': {
+                title: '2F 輔導室（英語 / VR 專屬無線熱點）',
+                floor: '2F 西側行政區（檔案室與電腦教室之間）',
+                badge: 'ICX7250 Port 13',
+                badgeColor: 'bg-fuchsia-600 text-white',
+                ssidBadge: '📶 SSID: EnglishVR',
+                ssidColor: 'bg-fuchsia-600 text-white',
+                devices: [
+                    { name: 'AX4200 Dual Band WiFi 6 路由器 / AP', ip: '172.20.1.x 網段', role: '高速雙頻 Wi-Fi 6 無線基地台，連接於輔導室 172.20.1.x 有線資訊座，專供英語及 VR 教學設備高速無線連線。' }
+                ],
+                uplink: '2F 電腦教室 ICX7250 (Port 13) ➔ 輔導室有線資訊座 ➔ AX4200 WiFi 6',
+                vlans: ['172.20.1.0/24 (Gateway: 172.20.1.254)'],
+                clients: ['輔導室英語 / VR 教學平板、頭戴式 VR 載具與行政終端（統一連線至 SSID: EnglishVR）。'],
+                tips: '【設備設定提醒】由於輔導室資訊座與 2F 行政辦公室同屬 172.20.1.x 網段，請確認該台 AX4200 運作於「AP 橋接模式（Bridge Mode）」或已關閉衝突的 DHCP 功能，避免影響行政區電腦取得 IP。'
+            },
+            '2f_server_room': {
+                title: '2F 電腦教室（全校核心主機房）',
+                floor: '2F 北側主棟由西向東第 4 間',
+                badge: '主機房 / U6-IW (.21.x)',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-SRX300 (Juniper 防火牆)', ip: '163.23.76.253', role: '全校對外出口 Gateway；Port 1 接教育網路中心專線，Port 7 Trunk 往下串接 ICX7250。' },
+                    { name: 'TKES-ICX (Ruckus ICX7250)', ip: '192.168.21.254', role: '核心 L3 交換器，承載全校 10 個子網段路由 (.21.254, .22.254/23, 172.20.1.254, 192.168.100.254 等)。' },
+                    { name: 'ZyXEL GS1100-24 (24埠無網管交換器)', ip: '192.168.100.0/24', role: '接於 ICX7250 Port 22，提供電腦教室所有學生桌機與教師機有線網路。' },
+                    { name: 'Ubiquiti UniFi U6-IW (牆面嵌壁式 AP)', ip: '192.168.21.x 網段', role: '安裝於電腦教室牆面資訊座，歸屬 192.168.21.x 無線網段，廣播全校通用 Wi-Fi（SSID: E-tuku）。' }
+                ],
+                uplink: 'ISP 專線 ➔ SRX300 (P1) ➔ SRX300 (P7 Trunk) ➔ ICX7250 (P2/8)',
+                vlans: ['163.23.76.0/26', '192.168.21.0/24 (U6-IW 無線)', '192.168.22.0/23', '172.20.1.0/24', '192.168.100.0/24 (GS1100 有線)'],
+                clients: [
+                    'ICX Port 2/1：下行光纖至 1F 辦公室 DGS-1510 (Port 27)',
+                    'ICX Port 22：連接 ZyXEL GS1100-24 電腦教室學生有線桌機 (192.168.100.x)',
+                    'ICX Port 13：連接 2F 行政辦公室、輔導室 (EnglishVR) 與檔案室 (172.20.1.x)',
+                    '電腦教室牆面資訊座：連接 Ubiquiti UniFi U6-IW (192.168.21.x / SSID: E-tuku)'
+                ],
+                tips: '機房核心設備請確認接在 UPS 上；GS1100-24 為無網管設備，請確認 ICX Port 22 有開啟迴圈偵測防護，修改後務必執行 write memory 存檔。'
+            },
+            '2f_admin': {
+                title: '2F 行政辦公室 / 檔案室',
+                floor: '2F 西側及中段行政區',
+                badge: 'ICX P13 / U6-Lite (.21.x)',
+                badgeColor: 'bg-amber-500 text-slate-900',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'Ubiquiti UniFi U6-Lite (二樓辦公室 AP)', ip: '192.168.21.x 網段', role: '配置於二樓行政辦公室，無線終端歸屬 192.168.21.x 網段，廣播全校通用 Wi-Fi（SSID: E-tuku）。' },
+                    { name: '早期校園有線網路資訊座', ip: '172.20.1.0/24', role: '學校最早建置的有線網路線路，由機房 ICX7250 Port 13 直接供應行政辦公室與檔案室桌機。' }
+                ],
+                uplink: '2F 電腦教室 ICX7250 (Port 13) ➔ 水平佈線至 2F 行政辦公室與各處室',
+                vlans: ['172.20.1.0/24 (行政有線)', '192.168.21.0/24 (U6-Lite 無線)'],
+                clients: ['二樓辦公室 UniFi U6-Lite 無線基地台 (192.168.21.x / SSID: E-tuku)', '行政辦公室、檔案室等處室行政桌機與印表機 (172.20.1.x)。'],
+                tips: '有線行政電腦走 172.20.1.x 獨立隔離，無線基地台統一走 192.168.21.x 網段；建議定期檢視 ICX Port 13 Eth Errors 確認早期線材品質。'
+            },
+            '2f_principal': {
+                title: '2F 校長室（Aruba AP-H303）',
+                floor: '2F 中東側（多功能教室與藝文教室之間）',
+                badge: 'Aruba AP-H303 (.21.x)',
+                badgeColor: 'bg-indigo-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'Aruba AP-H303 (分支型企業級 AP)', ip: '192.168.21.x 網段', role: '桌面/壁掛式企業級基地台，歸屬 192.168.21.x 網段，內建多埠有線網路孔與雙頻 Wi-Fi（SSID: E-tuku）。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 22 或 24) ➔ 2F 校長室',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['校長室辦公電腦、行動裝置（同時支援向西側多功能教室溢波覆蓋 E-tuku 訊號）。'],
+                tips: 'Aruba H303 具備下聯有線埠功能，若校長室有有線設備可直接插於 H303 底部網路孔；請確認 DGS-1510 對應埠位已標註「校長室 H303」。'
+            },
+            '1f_office': {
+                title: '1F 辦公室（全校無線與教室匯聚樞紐）',
+                floor: '1F 川堂右側第 1 間',
+                badge: '匯聚中心 / U6-Lite (.21.12)',
+                badgeColor: 'bg-teal-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-L2-1 (D-Link DGS-1510)', ip: '192.168.21.248', role: '28埠 PoE 網管交換器（備援出廠 IP 10.90.90.90/24），供應 1F 各班 AP (192.168.21.x)、2F 藝文教室 DAP-X2850 (192.168.22.x)、校長室/語言教室及西側圖書館 AP。' },
+                    { name: 'Ubiquiti UniFi U6-Lite (U6Lite1Foffice)', ip: '192.168.21.12', role: '接於 DGS-1510 Port 1，歸屬 192.168.21.x 網段，廣播全校通用 Wi-Fi（SSID: E-tuku）。' }
+                ],
+                uplink: '2F 電腦教室 ICX7250 (Port 2/1) ➔ 跨樓層光纖 ➔ DGS-1510 (Port 27 Trunk)',
+                vlans: ['192.168.21.0/24 (全校 E-tuku AP 與 1F 辦公)', '192.168.22.0/23 (Port 2 轉送至藝文教室 TUKU)'],
+                clients: [
+                    'Port 1 (4連線)：一樓辦公室 U6-Lite (.21.12, SSID: E-tuku)、辦公桌機 EARTH-Q (.21.129)、tuku (.21.35)、iPhone (.21.33)',
+                    'Port 19 (1連線)：微星有線電腦 G6T (192.168.21.116)',
+                    'Port 22 & 24 (各 1 連線)：綠燈 UP（含校長室 Aruba H303 連線）'
+                ],
+                tips: '本機同時承載一樓全部班級、2F 東側教室與西側圖書館網路，強烈建議配置獨立 UPS，修改任何設定後務必登入實體機執行 save 存檔。'
+            },
+            '2f_art_room': {
+                title: '2F 藝文教室（專屬 192.168.22.x / SSID: TUKU）',
+                floor: '2F 東側（五甲教室正上方）',
+                badge: 'DGS-1510 Port 2 (.22.x)',
+                badgeColor: 'bg-emerald-600 text-white',
+                ssidBadge: '📶 SSID: TUKU',
+                ssidColor: 'bg-emerald-600 text-white',
+                devices: [
+                    { name: 'DAP-X2850-01 (D-Link Wi-Fi 6 AP)', ip: '192.168.22.0/23 網段', role: '直接由 1F 辦公室 DGS-1510 Port 2 PoE 供電供網，專責配發 192.168.22.x 網段 IP，並廣播專屬無線網路名稱 SSID: TUKU（現場無額外交換器）。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 2) ➔ 穿樓板網路線 ➔ 2F 藝文教室 AP',
+                vlans: ['192.168.22.0/23 (Gateway: 192.168.22.254)'],
+                clients: [
+                    'DAP-X2850-01 雙頻無線介面（專屬於 192.168.22.x 網段，廣播 SSID: TUKU）。'
+                ],
+                tips: '全校僅藝文教室 DAP-X2850 使用 192.168.22.x 網段與「TUKU」Wi-Fi 名稱，師生在藝文教室上課時請選擇連線至 TUKU。'
+            },
+            '2f_lang_room': {
+                title: '2F 語言教室（Aruba AP-505 / .21.x）',
+                floor: '2F 最東側（六甲教室正上方）',
+                badge: 'DGS-1510 Port 21 或 23',
+                badgeColor: 'bg-sky-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'Aruba AP-505 (TKES-AP505-01 或 02)', ip: '192.168.21.2 / .21.x', role: '由 1F 辦公室 DGS-1510 PoE 供電供網，歸屬 192.168.21.x 網段，廣播全校通用 Wi-Fi（SSID: E-tuku）。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 21 或 23) ➔ 穿樓板網路線 ➔ 2F 語言教室',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: [
+                    '目前顯示 0 人連線（非語言教室平板課程時段）。'
+                ],
+                tips: '高規格 Wi-Fi 6 企業級基地台，若正下方的 1F 六甲教室（25 台連線）長期發生無線塞車，可考慮將此台與六甲的舊款 AP6 對調。'
+            },
+            'west_library': {
+                title: '西側圖書館 / 社區共讀站（.21.x）',
+                floor: '操場西側附屬建築（體育器材室與活動中心之間）',
+                badge: 'DGS-1510 Port 21 或 23',
+                badgeColor: 'bg-sky-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'Aruba AP-505 (TKES-AP505-01 或 02)', ip: '192.168.21.x 網段', role: '從 1F 辦公室 DGS-1510 拉線至西側建築，透過 PoE 供電供網，歸屬 192.168.21.x 網段，廣播全校通用 Wi-Fi（SSID: E-tuku）。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 21 或 23) ➔ 跨區管線至西側圖書館',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: [
+                    '目前顯示 0 人連線（平時無上課使用）。'
+                ],
+                tips: '跨建築拉線距離較長，PoE 供電正常運作中；若有舉辦全校閱讀平板活動時可穩定承載多人連線。'
+            },
+            '2f_multifunction': {
+                title: '2F 多功能教室 & 專科教室',
+                floor: '2F 中段（川堂正上方）',
+                badge: '無獨立無線 AP',
+                badgeColor: 'bg-slate-600 text-white',
+                ssidBadge: '周邊溢波 (E-tuku)',
+                ssidColor: 'bg-slate-600 text-white',
+                devices: [
+                    { name: '室內無安裝獨立無線基地台', ip: '192.168.21.x 溢波覆蓋', role: '多功能教室與專科教室目前沒有專屬 AP，無線網路仰賴 2F 行政辦公室 (U6-Lite)、1F 辦公室 (U6-Lite) 與校長室 (Aruba H303) 的 E-tuku 訊號溢波覆蓋。' }
+                ],
+                uplink: '周邊教室 AP 無線覆蓋（無獨立上行埠位）',
+                vlans: ['172.20.1.0/24', '192.168.21.0/24'],
+                clients: ['視現場教師或學生漫遊連線至鄰近 E-tuku AP 而定。'],
+                tips: '一般簡報上網可由周邊訊號支撐；若未來要在多功能教室舉辦全校性大型研習或全班平板測驗，建議新增一台 AP 補強訊號。'
+            },
+            '1f_class1': {
+                title: '1F 一甲教室（192.168.21.x）',
+                floor: '1F 西側（健康中心右側）',
+                badge: 'DGS-1510 Port 4',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP1 (Ruckus AP)', ip: '192.168.21.221', role: '由 1F 辦公室 DGS-1510 Port 4 PoE 供電，配發 192.168.21.x 網段，廣播 SSID: E-tuku。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 4) ➔ 走廊線槽往西延伸',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP1 (.21.221, SSID: E-tuku)、土庫一甲班級設備與學生平板 tkes-ipad-111-005/019/035 等共 6 裝置（統一歸屬 192.168.21.x 網段）'],
+                tips: '運作穩定，連線負載適中。'
+            },
+            '1f_class2': {
+                title: '1F 二甲教室（192.168.21.x）',
+                floor: '1F 西側（一甲與三甲之間）',
+                badge: 'DGS-1510 Port 7',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP2 (Ruckus AP)', ip: '192.168.21.222', role: '由 1F 辦公室 DGS-1510 Port 7 PoE 供電，配發 192.168.21.x 網段，廣播 SSID: E-tuku。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 7)',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP2 (.21.222, SSID: E-tuku)、土庫二甲班級設備與學生平板 tkes-ipad-111-006 等共 6 裝置（統一歸屬 192.168.21.x 網段）'],
+                tips: '運作穩定，連線負載適中。'
+            },
+            '1f_class3': {
+                title: '1F 三甲教室（192.168.21.x）',
+                floor: '1F 川堂左側第 1 間',
+                badge: 'DGS-1510 Port 8',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP3 (Ruckus AP)', ip: '192.168.21.223', role: '由 1F 辦公室 DGS-1510 Port 8 PoE 供電，配發 192.168.21.x 網段，廣播 SSID: E-tuku。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 8)',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP3 (.21.223, SSID: E-tuku)、土庫三甲班級設備與平板終端等共 7 裝置（統一歸屬 192.168.21.x 網段）'],
+                tips: '運作穩定，連線負載適中。'
+            },
+            '1f_class4': {
+                title: '1F 四甲教室（192.168.21.x）',
+                floor: '1F 東側（1F 辦公室右側第 1 間）',
+                badge: 'DGS-1510 Port 3',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP4 (Ruckus AP)', ip: '192.168.21.224', role: '由緊鄰的 1F 辦公室 DGS-1510 Port 3 PoE 供電，配發 192.168.21.x 網段，廣播 SSID: E-tuku。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 3)',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP4 (.21.224, SSID: E-tuku)、土庫四甲班級設備與 10 台 iPad 等共 12 裝置（統一歸屬 192.168.21.x 網段）'],
+                tips: '緊鄰 1F 辦公室機櫃，線路最短、訊號穩定。'
+            },
+            '1f_class5': {
+                title: '1F 五甲教室（192.168.21.x）',
+                floor: '1F 東側（四甲與六甲之間）',
+                badge: 'DGS-1510 Port 5',
+                badgeColor: 'bg-blue-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP5 (Ruckus AP)', ip: '192.168.21.225', role: '由 1F 辦公室 DGS-1510 Port 5 PoE 供電，配發 192.168.21.x 網段，廣播 SSID: E-tuku。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 5)',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP5 (.21.225, SSID: E-tuku)、土庫五甲班級設備與 12 台 iPad 等共 14 裝置（統一歸屬 192.168.21.x 網段）'],
+                tips: '中高年級平板使用頻率高，目前 14 裝置連線運作平順。'
+            },
+            '1f_class6': {
+                title: '1F 六甲教室（192.168.21.x / 高負載警示區）',
+                floor: '1F 最東側（緊鄰食農教室/戶外舞台）',
+                badge: 'DGS-1510 Port 6 ⚠️ 25連線',
+                badgeColor: 'bg-rose-600 text-white',
+                ssidBadge: '📶 SSID: E-tuku',
+                ssidColor: 'bg-sky-600 text-white',
+                devices: [
+                    { name: 'TKES-AP6 (Ruckus AP)', ip: '192.168.21.226', role: '歸屬 192.168.21.x 網段，廣播 SSID: E-tuku，單機承載全校最高連線數（25 台裝置），全班同時使用平板易有頻寬瓶頸。' }
+                ],
+                uplink: '1F 辦公室 DGS-1510 (Port 6)',
+                vlans: ['192.168.21.0/24 (Gateway: 192.168.21.254)'],
+                clients: ['TKES-AP6 (.21.226, SSID: E-tuku)、土庫六甲班級設備與高達 23 台平板終端（統一歸屬 192.168.21.x 網段）'],
+                tips: '【網管優化建議】六甲同時 25 台裝置在線，建議可與 2F 語言教室或圖書館目前 0 人連線的企業級 Aruba AP-505 對調，能顯著提升高年級教學網速。'
+            },
+            'isp_radar': {
+                title: '縣網 ISP 專線 & 校內雷達設備',
+                floor: '機房對外專線 / 校內雷達感測點',
+                badge: 'WAN 出口 & 獨立感測',
+                badgeColor: 'bg-purple-600 text-white',
+                ssidBadge: '有線專線 / 感測網段',
+                ssidColor: 'bg-purple-600 text-white',
+                devices: [
+                    { name: '彰化縣教育網路中心 ISP 專線', ip: '163.23.76.253 / 26', role: '全校對外網際網路骨幹，直接接入 2F 電腦教室 SRX300 Port 1。' },
+                    { name: '校內雷達設備', ip: '獨立感測網段', role: '直接連接至 2F 電腦教室核心交換器 ICX7250 Port 1。' }
+                ],
+                uplink: 'ISP ➔ SRX300 (Port 1) ｜ 雷達 ➔ ICX7250 (Port 1)',
+                vlans: ['163.23.76.0/26 (實體 IP 段)'],
+                clients: ['SRX300 Port 1 (UP)、ICX7250 Port 1 (UP)'],
+                tips: '請確認 ICX7250 Port 1 雷達設備已透過 VLAN 與 ACL 隔離，無法直接存取行政網段 172.20.1.x。'
+            }
+        };
+
+        // ==========================================
+        // 2. 全校交換器埠位與 SSID 資料庫 (依據最新網段校正)
+        // ==========================================
+        const portMatrixData = [
+            // SRX300
+            { cat: 'SRX300', sw: 'TKES-SRX300 (防火牆)', port: 'Port 1', status: 'UP', vlan: 'WAN 對外專線 (163.23.76.253)', device: '彰化縣教育網路中心 ISP 專線', loc: '2F 電腦教室（主機房）', ssid: '-', count: '-', subnet: '163.23.76' },
+            { cat: 'SRX300', sw: 'TKES-SRX300 (防火牆)', port: 'Port 2, 3', status: 'Down', vlan: 'unTag: vlan-trust', device: '機房信任區/伺服器預留埠', loc: '2F 電腦教室（主機房）', ssid: '-', count: '0', subnet: '163.23.76' },
+            { cat: 'SRX300', sw: 'TKES-SRX300 (防火牆)', port: 'Port 4', status: 'Down', vlan: 'unTag: vlan21 (192.168.21.x)', device: 'vlan21 管理預留埠', loc: '2F 電腦教室（主機房）', ssid: '-', count: '0', subnet: '192.168.21' },
+            { cat: 'SRX300', sw: 'TKES-SRX300 (防火牆)', port: 'Port 7', status: 'UP', vlan: 'Trunk (vlan20,21,22,trust,default)', device: '下行連接核心交換器 ICX7250 (Port 2/8)', loc: '2F 電腦教室（主機房）', ssid: '-', count: 'Trunk', subnet: '163.23.76 192.168.21 192.168.22' },
+            // ICX7250 & 2F 西側設備
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 1', status: 'UP', vlan: '獨立感測網段', device: '校內雷達設備', loc: '2F 電腦教室機房 ➔ 雷達', ssid: '-', count: '1', subnet: '163.23.76' },
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 13', status: 'UP', vlan: '有線 172.20.1.0/24 / 無線 192.168.21.x', device: '2F 行政辦公室 UniFi U6-Lite (.21.x) ＋ 行政有線資訊座', loc: '2F 行政辦公室 / 檔案室', ssid: 'E-tuku', count: '多台', subnet: '172.20.1 192.168.21' },
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 13 延伸', status: 'UP', vlan: '172.20.1.0/24', device: 'AX4200 Dual Band WiFi 6 路由器/AP', loc: '2F 輔導室（英語 / VR 教學）', ssid: 'EnglishVR', count: '無線涵蓋', subnet: '172.20.1' },
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 22', status: 'UP', vlan: '192.168.100.0/24 (GW .254)', device: 'ZyXEL GS1100-24 (24埠無網管交換器)', loc: '2F 電腦教室（學生桌機區）', ssid: '-', count: '全班桌機', subnet: '192.168.100' },
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 2/1', status: 'UP', vlan: 'Trunk (全校多網段)', device: '下行光纖至 1F 辦公室 DGS-1510 (Port 27)', loc: '2F 電腦教室 ➔ 1F 辦公室', ssid: '-', count: 'Trunk', subnet: '192.168.21 192.168.22' },
+            { cat: 'ICX7250', sw: 'TKES-ICX (ICX7250)', port: 'Port 2/8', status: 'UP', vlan: 'Trunk (全校多網段)', device: '上行光纖連接防火牆 SRX300 (Port 7)', loc: '2F 電腦教室（主機房）', ssid: '-', count: 'Trunk', subnet: '163.23.76 192.168.21' },
+            { cat: 'ICX7250', sw: 'ZyXEL GS1100-24 (無網管)', port: 'Port 1~24', status: 'UP', vlan: '192.168.100.0/24 (上行接 ICX P22)', device: '電腦教室學生桌機與教師廣播主機', loc: '2F 電腦教室', ssid: '-', count: '全班桌機', subnet: '192.168.100' },
+            // DGS-1510 & AP
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 1', status: 'UP', vlan: '192.168.21.0/24', device: '一樓辦公室 UniFi U6-Lite (.21.12) + 電腦 EARTH-Q, tuku', loc: '1F 辦公室', ssid: 'E-tuku', count: '4', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 2', status: 'UP', vlan: '專屬 192.168.22.0/23 (vlan22)', device: 'DAP-X2850-01 (D-Link Wi-Fi 6 AP，無交換器)', loc: '2F 藝文教室', ssid: 'TUKU', count: '2 (雙頻MAC)', subnet: '192.168.22' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 3', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP4 (.21.224) + 土庫四甲設備 + 平板', loc: '1F 四甲教室', ssid: 'E-tuku', count: '12', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 4', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP1 (.21.221) + 土庫一甲設備 + 平板', loc: '1F 一甲教室', ssid: 'E-tuku', count: '6', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 5', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP5 (.21.225) + 土庫五甲設備 + 平板', loc: '1F 五甲教室', ssid: 'E-tuku', count: '14', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 6', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP6 (.21.226) + 土庫六甲設備 + 23台平板', loc: '1F 六甲教室 (⚠️高負載)', ssid: 'E-tuku', count: '25', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 7', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP2 (.21.222) + 土庫二甲設備 + 平板', loc: '1F 二甲教室', ssid: 'E-tuku', count: '6', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 8', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP3 (.21.223) + 土庫三甲設備 + 平板', loc: '1F 三甲教室', ssid: 'E-tuku', count: '7', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 9~18, 20', status: 'Down', vlan: '192.168.21.0/24', device: '空埠 (未連接設備)', loc: '1F 辦公室機櫃備用', ssid: '-', count: '0', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 19', status: 'UP', vlan: '192.168.21.0/24', device: 'Micro-Star 微星桌機/筆電 G6T (192.168.21.116)', loc: '1F 辦公室有線電腦', ssid: '-', count: '1', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 21', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP505-02 (Aruba AP-505, 192.168.21.2)', loc: '2F 語言教室 / 西側圖書館 (其一)', ssid: 'E-tuku', count: '1 (0人)', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 22, 24', status: 'UP', vlan: '192.168.21.0/24', device: '校長室 Aruba AP-H303 及其他單一終端連線', loc: '2F 校長室 / 待標註確認', ssid: 'E-tuku', count: '各 1', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 23', status: 'UP', vlan: '192.168.21.0/24', device: 'TKES-AP505-01 (Aruba AP-505)', loc: '2F 語言教室 / 西側圖書館 (其一)', ssid: 'E-tuku', count: '1 (0人)', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 25,26,28', status: 'Down', vlan: 'unTag: default / Tag: .21, .22', device: '光纖/高速上行預留空埠', loc: '1F 辦公室機櫃備用', ssid: '-', count: '0', subnet: '192.168.21' },
+            { cat: 'DGS-1510', sw: 'TKES-L2-1 (DGS-1510)', port: 'Port 27', status: 'UP', vlan: 'Trunk (default, .21, .22, 4024, 4032)', device: '上行主幹光纖至 2F 電腦教室 ICX7250 (Port 2/1)', loc: '1F 辦公室 ➔ 2F 電腦教室', ssid: '-', count: 'Trunk', subnet: '192.168.21 192.168.22' },
+            // 獨立標註無線 AP 盤點明細
+            { cat: 'AP', sw: '全校無線基地台盤點', port: '牆面資訊座', status: 'UP', vlan: '192.168.21.0/24', device: 'Ubiquiti UniFi U6-IW (牆面嵌壁式 Wi-Fi 6 AP)', loc: '2F 電腦教室', ssid: 'E-tuku', count: '無線涵蓋', subnet: '192.168.21' },
+            { cat: 'AP', sw: '全校無線基地台盤點', port: '無獨立 AP', status: 'Down', vlan: '由周邊 2F辦/1F辦/校長室 E-tuku 訊號溢波覆蓋', device: '無安裝獨立無線基地台', loc: '2F 多功能教室（川堂正上方）', ssid: '溢波覆蓋', count: '0', subnet: '192.168.21' }
+        ];
+
+        let currentTableCategory = 'all';
+
+        // ==========================================
+        // 3. 初始化與觸控互動控制函式
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderDetailHTML('overview', document.getElementById('desktopDetailContent'));
+            renderPortList(portMatrixData);
+            setupBottomSheetSwipe();
+        });
+
+        // 產生詳細資訊 HTML 片段（共用給桌機側邊欄與手機 Bottom Sheet）
+        function renderDetailHTML(locKey, targetElement) {
+            const data = locationData[locKey];
+            if (!data || !targetElement) return;
+
+            const devicesHtml = data.devices.map(d => `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                        <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">${d.name}</span>
+                        <code class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold shrink-0">${d.ip}</code>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed whitespace-pre-line">${d.role}</p>
+                </div>
+            `).join('');
+
+            const vlansHtml = data.vlans.map(v => `
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">${v}</span>
+            `).join('');
+
+            const clientsHtml = data.clients.map(c => `
+                <li class="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <span class="text-blue-500 font-bold mt-0.5">›</span>
+                    <span>${c}</span>
+                </li>
+            `).join('');
+
+            targetElement.innerHTML = `
+                <div class="pb-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+                                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-rose-500"></i>
+                                <span>${data.floor}</span>
+                            </div>
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${data.title}</h3>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold ${data.badgeColor}">${data.badge}</span>
+                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold ${data.ssidColor}">${data.ssidBadge}</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 space-y-4">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">骨幹與上行連接路徑</div>
+                        <div class="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs font-mono text-blue-900 dark:text-blue-200 leading-relaxed">
+                            ${data.uplink}
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">區域配置設備</div>
+                        <div class="space-y-2">${devicesHtml}</div>
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">所屬 VLAN 與子網段</div>
+                        <div class="flex flex-wrap gap-1.5">${vlansHtml}</div>
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">連線終端與埠位明細</div>
+                        <ul class="space-y-1.5 bg-slate-50 dark:bg-slate-850 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                            ${clientsHtml}
+                        </ul>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80">
+                        <div class="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">
+                            <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                            <span>網管維運備註</span>
+                        </div>
+                        <p class="text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed">${data.tips}</p>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // 開啟詳情（自動判斷手機版使用 Bottom Sheet，平板/桌機使用右側欄）
+        function openDetail(locKey) {
+            renderDetailHTML(locKey, document.getElementById('desktopDetailContent'));
+            renderDetailHTML(locKey, document.getElementById('mobileSheetContent'));
+
+            if (window.innerWidth < 768) {
+                const modal = document.getElementById('mobileBottomSheet');
+                const backdrop = document.getElementById('bottomSheetBackdrop');
+                const panel = document.getElementById('bottomSheetPanel');
+                
+                modal.classList.remove('hidden');
+                requestAnimationFrame(() => {
+                    backdrop.classList.remove('opacity-0');
+                    panel.classList.remove('translate-y-full');
+                });
+                document.body.style.overflow = 'hidden';
+            }
+        }
+
+        // 關閉手機版 Bottom Sheet
+        function closeBottomSheet() {
+            const modal = document.getElementById('mobileBottomSheet');
+            const backdrop = document.getElementById('bottomSheetBackdrop');
+            const panel = document.getElementById('bottomSheetPanel');
+
+            backdrop.classList.add('opacity-0');
+            panel.classList.add('translate-y-full');
+            document.body.style.overflow = '';
+
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // 支援手機 Bottom Sheet 往下滑動關閉手勢
+        function setupBottomSheetSwipe() {
+            const panel = document.getElementById('bottomSheetPanel');
+            let startY = 0;
+            let currentY = 0;
+
+            panel.addEventListener('touchstart', (e) => {
+                const content = document.getElementById('mobileSheetContent');
+                if (content.scrollTop <= 0) {
+                    startY = e.touches[0].clientY;
+                } else {
+                    startY = 0;
+                }
+            }, { passive: true });
+
+            panel.addEventListener('touchmove', (e) => {
+                if (!startY) return;
+                currentY = e.touches[0].clientY;
+                const diff = currentY - startY;
+                if (diff > 0) {
+                    panel.style.transform = `translateY(${diff}px)`;
+                }
+            }, { passive: true });
+
+            panel.addEventListener('touchend', () => {
+                if (!startY) return;
+                const diff = currentY - startY;
+                panel.style.transform = '';
+                if (diff > 90) {
+                    closeBottomSheet();
+                }
+                startY = 0;
+                currentY = 0;
+            });
+        }
+
+        // 樓層快速篩選器
+        function setFloorFilter(floor) {
+            document.querySelectorAll('.floor-btn').forEach(btn => {
+                if (btn.dataset.floor === floor) {
+                    btn.className = 'floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-white dark:bg-blue-600 transition';
+                } else {
+                    btn.className = 'floor-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
+                }
+            });
+
+            const west = document.getElementById('block-west');
+            const mainBldg = document.getElementById('block-main-building');
+            const f2 = document.getElementById('block-2f');
+            const conduit = document.getElementById('block-conduit');
+            const f1 = document.getElementById('block-1f');
+
+            west.classList.remove('hidden', 'col-span-12');
+            west.classList.add('col-span-2');
+            mainBldg.classList.remove('hidden', 'col-span-12');
+            mainBldg.classList.add('col-span-10');
+            f2.classList.remove('hidden');
+            conduit.classList.remove('hidden');
+            f1.classList.remove('hidden');
+
+            if (floor === '2f') {
+                west.classList.add('hidden');
+                mainBldg.classList.remove('col-span-10');
+                mainBldg.classList.add('col-span-12');
+                conduit.classList.add('hidden');
+                f1.classList.add('hidden');
+            } else if (floor === '1f') {
+                west.classList.add('hidden');
+                mainBldg.classList.remove('col-span-10');
+                mainBldg.classList.add('col-span-12');
+                f2.classList.add('hidden');
+                conduit.classList.add('hidden');
+            } else if (floor === 'west') {
+                mainBldg.classList.add('hidden');
+                west.classList.remove('col-span-2');
+                west.classList.add('col-span-12');
+            }
+        }
+
+        // 切換三大檢視分頁
+        function switchView(viewName) {
+            const views = ['spatial', 'topology', 'matrix'];
+            views.forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                const dTab = document.getElementById(`tab-${v}`);
+                const mTab = document.getElementById(`m-tab-${v}`);
+
+                if (v === viewName) {
+                    el.classList.remove('hidden');
+                    if (dTab) dTab.className = 'view-tab px-4 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 text-white shadow-sm flex items-center gap-2 transition';
+                    if (mTab) mTab.className = 'm-view-tab flex flex-col items-center justify-center gap-1 text-blue-600 dark:text-blue-400 font-bold transition';
+                } else {
+                    el.classList.add('hidden');
+                    if (dTab) dTab.className = 'view-tab px-4 py-2.5 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 flex items-center gap-2 transition';
+                    if (mTab) mTab.className = 'm-view-tab flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 font-medium transition';
+                }
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 統一網段與 Wi-Fi SSID 高亮篩選器
+        function filterMap(type, val) {
+            document.querySelectorAll('.filter-chip').forEach(btn => {
+                if (btn.dataset.filterType === type && btn.dataset.filterVal === val) {
+                    btn.classList.add('ring-2', 'ring-white', 'scale-[1.03]');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-white', 'scale-[1.03]');
+                }
+            });
+
+            const cards = document.querySelectorAll('.room-card');
+            cards.forEach(card => {
+                if (val === 'all') {
+                    card.classList.remove('dimmed', 'highlighted');
+                    return;
+                }
+
+                const targetAttr = type === 'subnet' ? (card.dataset.subnets || '') : (card.dataset.ssids || '');
+                if (targetAttr.includes(val)) {
+                    card.classList.remove('dimmed');
+                    card.classList.add('highlighted');
+                } else {
+                    card.classList.remove('highlighted');
+                    card.classList.add('dimmed');
+                }
+            });
+
+            // 同步過濾分頁三的查線總表
+            if (val === 'all') {
+                renderPortList(portMatrixData);
+            } else if (type === 'subnet') {
+                renderPortList(portMatrixData.filter(row => row.subnet.includes(val)));
+            } else if (type === 'ssid') {
+                renderPortList(portMatrixData.filter(row => row.ssid.includes(val)));
+            }
+        }
+
+        // 設定分頁三設備分類篩選
+        function setTableCategory(cat) {
+            currentTableCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition';
+                } else {
+                    btn.className = 'cat-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition';
+                }
+            });
+            applyTableFilters();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('portSearchInput');
+            input.value = '';
+            applyTableFilters();
+        }
+
+        function applyTableFilters() {
+            const input = document.getElementById('portSearchInput');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            const keyword = input.value.toLowerCase().trim();
+
+            if (keyword) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            const filtered = portMatrixData.filter(row => {
+                const matchCat = currentTableCategory === 'all' || row.cat === currentTableCategory || (currentTableCategory === 'AP' && row.ssid !== '-');
+                const matchKey = !keyword ||
+                    row.sw.toLowerCase().includes(keyword) ||
+                    row.port.toLowerCase().includes(keyword) ||
+                    row.vlan.toLowerCase().includes(keyword) ||
+                    row.device.toLowerCase().includes(keyword) ||
+                    row.loc.toLowerCase().includes(keyword) ||
+                    row.ssid.toLowerCase().includes(keyword);
+                return matchCat && matchKey;
+            });
+            renderPortList(filtered);
+        }
+
+        // 取得 SSID 對應徽章樣式
+        function getSsidBadgeHtml(ssid) {
+            if (!ssid || ssid === '-') return '';
+            if (ssid === 'EnglishVR') {
+                return `<span class="inline-block px-2 py-0.5 rounded bg-fuchsia-600 text-white text-[10px] font-bold">📶 ${ssid}</span>`;
+            }
+            if (ssid === 'TUKU') {
+                return `<span class="inline-block px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">📶 ${ssid}</span>`;
+            }
+            if (ssid === 'E-tuku') {
+                return `<span class="inline-block px-2 py-0.5 rounded bg-sky-600 text-white text-[10px] font-bold">📶 ${ssid}</span>`;
+            }
+            return `<span class="inline-block px-2 py-0.5 rounded bg-slate-500 text-white text-[10px] font-semibold">${ssid}</span>`;
+        }
+
+        // 同時渲染「手機版雙行卡片清單」與「桌機/平板完整表格」
+        function renderPortList(dataList) {
+            const tbody = document.getElementById('portTableBody');
+            const mobileContainer = document.getElementById('mobilePortCards');
+
+            if (dataList.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">找不到符合條件的埠位資料</td></tr>`;
+                mobileContainer.innerHTML = `<div class="py-10 text-center text-sm text-slate-400">找不到符合條件的埠位資料</div>`;
+                return;
+            }
+
+            // 1. 渲染桌機/平板表格
+            tbody.innerHTML = dataList.map(row => {
+                const statusBadge = row.status === 'UP'
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">UP</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">Down</span>`;
+
+                const isHighLoad = row.count === '25';
+                const countClass = isHighLoad
+                    ? 'bg-rose-600 text-white px-2 py-0.5 rounded-full font-bold'
+                    : 'font-semibold text-slate-700 dark:text-slate-300';
+
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-850/70 transition">
+                        <td class="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">${row.sw}</td>
+                        <td class="py-3 px-3 font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">${row.port}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+                        <td class="py-3 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-400">${row.vlan}</td>
+                        <td class="py-3 px-4 text-slate-800 dark:text-slate-200 font-medium">${row.device}</td>
+                        <td class="py-3 px-4 text-slate-600 dark:text-slate-300">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span>${row.loc}</span>
+                                ${getSsidBadgeHtml(row.ssid)}
+                            </div>
+                        </td>
+                        <td class="py-3 px-3 text-center whitespace-nowrap"><span class="${countClass}">${row.count}</span></td>
+                    </tr>
+                `;
+            }).join('');
+
+            // 2. 渲染手機版高可讀性查線卡片
+            mobileContainer.innerHTML = dataList.map(row => {
+                const statusBadge = row.status === 'UP'
+                    ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">UP</span>`
+                    : `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">Down</span>`;
+
+                const isHighLoad = row.count === '25';
+                const countBadge = isHighLoad
+                    ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white">⚠️ ${row.count} 連線</span>`
+                    : `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">連線: ${row.count}</span>`;
+
+                return `
+                    <div class="p-3.5 space-y-2 bg-white dark:bg-slate-900">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-mono text-xs font-bold shrink-0">${row.port}</span>
+                                <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">${row.sw}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${statusBadge}
+                                ${countBadge}
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                            <span class="text-sm font-bold text-slate-900 dark:text-white leading-snug">${row.loc}</span>
+                            ${getSsidBadgeHtml(row.ssid)}
+                        </div>
+                        <div class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                            ${row.device}
+                        </div>
+                        <div class="pt-1 flex items-center gap-1.5">
+                            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 break-all">
+                                ${row.vlan}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function printHandoverTable() {
+            switchView('matrix');
+            setTimeout(() => {
+                window.print();
+            }, 150);
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('themeIcon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.setAttribute('data-lucide', 'moon');
+            } else {
+                html.classList.add('dark');
+                icon.setAttribute('data-lucide', 'sun');
+            }
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
